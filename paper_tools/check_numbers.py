@@ -24,17 +24,17 @@ STRIP = [
     r"^\s*\[\d+\]\s*$",                                # option left after \begin{algorithmic} is stripped, e.g. [1]
     r"\\(setlength|input)\{[^{}]*\}\{?[^{}]*\}?",      # layout commands and file names
 ]
-ALLOWED = {"95", "90"}                                   # fixed choices of the protocol, not results
+ALLOWED = {"95", "90", "0.95"}                                   # fixed choices of the protocol, not results
 
 
 def typed_numbers(text: str) -> list:
     hits = []
     in_math_env = False
     for lineno, line in enumerate(text.splitlines(), start=1):
-        if re.search(r"\\begin\{(equation|align|tabular)", line):
+        if re.search(r"\\begin\{(equation|align|tabular)", line) or line.strip() == r"\[":
             in_math_env = True
         if in_math_env:
-            if re.search(r"\\end\{(equation|align|tabular)", line):
+            if re.search(r"\\end\{(equation|align|tabular)", line) or line.strip() == r"\]":
                 in_math_env = False
             continue
         clean = line

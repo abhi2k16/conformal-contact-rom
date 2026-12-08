@@ -56,7 +56,7 @@ def calibration_cost() -> None:
     from contactscreen.conformal import min_failures, queries_for_reliability
 
     n_min = min_failures(0.05)
-    fig, (ax, bx) = plt.subplots(1, 2, figsize=(W_IN, 0.4 * W_IN))
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(W_IN, 0.5 * W_IN))
     ps = [10 ** (x / 50) for x in range(-100, 1)]
     ax.plot(ps, [n_min / p for p in ps], color="0.5", lw=1.2, ls="--", label=f"$n_{{\min}}/p$, $n_{{\min}} = {n_min}$")
     ax.plot(ps, [queries_for_reliability(p, 0.05, 0.95) for p in ps], color="0.2", lw=1.0, ls=":",
@@ -77,7 +77,6 @@ def calibration_cost() -> None:
     ax.set_yscale("log")
     ax.set_xlabel("silent-failure rate $p$")
     ax.set_ylabel("calibration queries")
-    ax.legend(loc="upper right", frameon=False)
     bx.set_xscale("log")
     bx.set_yscale("log")
     bx.axvline(0.05, color="0.5", lw=1.0, ls=":")
@@ -86,7 +85,9 @@ def calibration_cost() -> None:
         axis.grid(True, which="major", lw=0.4, alpha=0.5)
     ax.set_title("(a)", loc="left")
     bx.set_title("(b)", loc="left")
-    fig.tight_layout()
+    handles, labels_ = ax.get_legend_handles_labels()
+    fig.legend(handles, labels_, loc="lower center", ncol=3, frameon=False, fontsize=LEGEND_LARGE)
+    fig.tight_layout(rect=[0, 0.2, 1, 1])
     save(fig, "calibration_cost.pdf")
 
 
@@ -209,7 +210,7 @@ def layered_speedup() -> None:
     ax.axhline(1.0, color="0.3", lw=0.8)
     ax.set_xticks(range(len(names)), [f"NMF {n.split('|')[1]}\n$p = {fmt_p(models[n]['silent_rate'])}$" for n in names])
     ax.set_ylabel("net speedup, warm fallback")
-    ax.legend(loc="upper left", frameon=False, fontsize=8.5)
+    ax.legend(loc="upper left", frameon=False, fontsize=8.5, markerscale=0.55, handlelength=2.4)
     ax.grid(True, axis="y", lw=0.4, alpha=0.5)
     save(fig, "layered_speedup.pdf")
 
@@ -383,20 +384,23 @@ def roc_curves() -> None:
     import numpy as np
 
     d, meta = np.load(RESULTS / "figure_roc.npz"), load("figure_roc.json")
-    fig, axes = plt.subplots(1, 2, figsize=(W_IN, 0.5 * W_IN), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(W_IN, 0.56 * W_IN), sharey=True)
     styles = {"eta": ("$\\eta$", "#7f7f7f", "-"), "split": ("learned, split", "#ff7f0e", "--"),
               "xconf": ("learned, cross-fitted", "#1f77b4", "-")}
     for ax, (name, label) in zip(axes, (("block", "Block, NMF 8"), ("layered", "Layered block, NMF 12"))):
         for variant, (vlabel, color, ls) in styles.items():
-            ax.plot(d["fpr_grid"], d[f"{name}|{variant}|tpr"], color=color, ls=ls, lw=1.6,
-                    label=f"{vlabel} (AUC {meta[name]['auc_mean'][variant]:.2f})")
+            ax.plot(d["fpr_grid"], d[f"{name}|{variant}|tpr"], color=color, ls=ls, lw=1.6, label=vlabel)
+        aucs = "\n".join(f"{vlabel.replace('learned, ', '')}: {meta[name]['auc_mean'][v]:.2f}"
+                         for v, (vlabel, _, _) in styles.items())
+        ax.text(0.97, 0.04, "AUC\n" + aucs, transform=ax.transAxes, ha="right", va="bottom", fontsize=LEGEND_LARGE)
         ax.plot([0, 1], [0, 1], color="0.6", lw=0.8, ls=":")
         ax.set_title(label)
         ax.set_xlabel("false-alarm rate")
-        ax.legend(loc="lower right", frameon=False, fontsize=LEGEND_LARGE, handlelength=2.6)
         ax.grid(True, lw=0.4, alpha=0.5)
     axes[0].set_ylabel("share of silent failures flagged")
-    fig.tight_layout()
+    handles, labels_ = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels_, loc="lower center", ncol=3, frameon=False, fontsize=LEGEND_LARGE, handlelength=2.6)
+    fig.tight_layout(rect=[0, 0.1, 1, 1])
     save(fig, "roc_curves.pdf")
 
 

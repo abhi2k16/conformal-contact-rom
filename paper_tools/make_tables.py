@@ -117,8 +117,8 @@ def layered_speedup_table(R: Cells) -> str:
         rows.append(r"\midrule")
     rows[-1] = r"\bottomrule"
     head = [r"\begin{tabular}{lrllrrrrr}", r"\toprule",
-            r" & & & & & \multicolumn{2}{c}{miss rate} & & \\", r"\cmidrule(lr){6-7}",
-            r"Model & $p$ & Pipeline & Guarantee & speedup, cold / warm & all draws & if defined & fallback & defined \\",
+            r" & & & & speedup & \multicolumn{2}{c}{miss rate} & & \\", r"\cmidrule(lr){6-7}",
+            r"Model & $p$ & Pipeline & Guarantee & cold / warm & all draws & if defined & fallback & defined \\",
             r"\midrule"]
     return "\n".join(head + rows + [r"\end{tabular}"]) + "\n"
 
