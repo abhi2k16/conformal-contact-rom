@@ -188,22 +188,28 @@ def fmt_p(x: float) -> str:
 
 
 def layered_speedup() -> None:
-    """Net speedup on the layered block, cc(0.1): eta against the cross-fitted indicator, warm fallback, with the exact-error screen."""
+    """Net speedup on the layered block at T = 160, warm fallback: eta, the split-fitted learned indicator (proved guarantee)
+    and the cross-fitted one (measured), with warm-starting alone and the exact-error screen as marks."""
     models = load("learned_speedup_layered.json")["models"]
     names = list(models)
-    fig, ax = plt.subplots(figsize=(SINGLE, 0.6 * SINGLE))
-    width = 0.35
-    for j, (variant, label, color) in enumerate((("eta@160", "$\\eta$, $\\mathrm{cc}(0.1)$", "#7f7f7f"),
-                                                  ("xconf@160", "cross-fitted, $\\mathrm{xconf}(0.1)$", "#1f77b4"))):
+    fig, ax = plt.subplots(figsize=(W_IN, 0.42 * W_IN))
+    variants = (("eta@160", "$\\eta$, $\\mathrm{cc}(0.1)$ (proved)", "#7f7f7f"),
+                ("learned@160:40", "learned, split 40/120, $\\mathrm{cc}(0.1)$ (proved)", "#ff7f0e"),
+                ("xconf@160", "learned, cross-fitted, $\\mathrm{xconf}(0.1)$ (measured)", "#1f77b4"))
+    width = 0.26
+    for j, (variant, label, color) in enumerate(variants):
         cells = [models[n]["cells"][f"{variant}|cc0.1"] for n in names]
-        ax.bar([i + (j - 0.5) * width for i in range(len(names))], [c["speedup_warm"] for c in cells], width,
+        ax.bar([i + (j - 1) * width for i in range(len(names))], [c["speedup_warm"] for c in cells], width,
                yerr=[[c["speedup_warm"] - c["speedup_warm_ci"][0] for c in cells], [c["speedup_warm_ci"][1] - c["speedup_warm"] for c in cells]],
                capsize=3, color=color, label=label)
-    ax.plot(range(len(names)), [models[n]["exact_error"]["speedup_warm"] for n in names], "k_", ms=22, mew=2, label="exact-error screen")
+    ax.plot(range(len(names)), [models[n]["cells"]["eta@160|flag_all"]["speedup_warm"] for n in names], "_", color="0.45",
+            ms=34, mew=1.6, ls="none", label="warm start only, every query to the full-order solve")
+    ax.plot(range(len(names)), [models[n]["exact_error"]["speedup_warm"] for n in names], "k_", ms=34, mew=2, ls="none",
+            label="exact-error screen")
     ax.axhline(1.0, color="0.3", lw=0.8)
     ax.set_xticks(range(len(names)), [f"NMF {n.split('|')[1]}\n$p = {fmt_p(models[n]['silent_rate'])}$" for n in names])
     ax.set_ylabel("net speedup, warm fallback")
-    ax.legend(loc="upper left", frameon=False)
+    ax.legend(loc="upper left", frameon=False, fontsize=8.5)
     ax.grid(True, axis="y", lw=0.4, alpha=0.5)
     save(fig, "layered_speedup.pdf")
 

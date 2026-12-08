@@ -69,12 +69,12 @@ def repair(sol: ReducedSolution, dofs: np.ndarray, c: np.ndarray) -> tuple:
     return ReducedSolution(u, np.maximum(sol.lam, 0.0), sol.converged, sol.seconds), float(raised.mean())
 
 
-def replicate_arrays(problem, seed: int) -> dict:
+def replicate_arrays(problem, name: str, seed: int) -> dict:
     """Per-query arrays of one replicate for every NMF model (keys ``<r_lambda>|<field>``)."""
-    audit_file = audit_path(problem.name, seed)
+    audit_file = audit_path(name, seed)
     if not audit_file.exists():
         raise FileNotFoundError(f"{audit_file} missing; run scripts/generate_audits.py first")
-    audit, settings = load_audit(audit_file), make_settings(problem.name, seed)
+    audit, settings = load_audit(audit_file), make_settings(name, seed)
     solver, floor, dofs = FullOrderSolver(problem), StiffnessFloor(problem), check_selection(problem)
     mus_train = problem.sample(np.random.default_rng(settings.seed), settings.n_train)
     models = {r: m for (kind, r), m in build_models(problem, solver, mus_train, settings).items() if kind == "nmf"}
@@ -149,7 +149,7 @@ def main() -> None:
             log.info("%s exists, reusing", path.name)
         else:
             start = time.perf_counter()
-            np.savez_compressed(path, **replicate_arrays(problem, seed))
+            np.savez_compressed(path, **replicate_arrays(problem, args.problem, seed))
             log.info("%s done in %.0f s", path.name, time.perf_counter() - start)
         with np.load(path) as data:
             per_replicate.append({k: data[k] for k in data.files})
