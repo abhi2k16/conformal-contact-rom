@@ -323,7 +323,8 @@ def summary_numbers() -> dict:
     pen_med = [c["pen_rel"]["median"] for c in cells.values()]
     out["sum.U.pen.median.min"], out["sum.U.pen.median.max"] = f"{100 * min(pen_med):.1f}", f"{100 * max(pen_med):.1f}"
     out["sum.U.pen.max"] = f"{100 * max(c['pen_rel']['max'] for c in cells.values()):.1f}"
-    out["sum.U.penshare.min"] = fmt_rate(min(c["share_penetrating"] for c in cells.values()))
+    # a lower bound quoted as "at least": round down
+    out["sum.U.penshare.min"] = f"{math.floor(100 * min(c['share_penetrating'] for c in cells.values())) / 100:.2f}"
     for rule in ("eta", "xconf"):
         sub = {k: c for k, c in cells.items() if k[2] == rule}
         contact = {k: c for k, c in sub.items() if k[0] != "membrane"}
