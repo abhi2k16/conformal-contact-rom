@@ -40,6 +40,10 @@ def aggregate_cell(cells: list, n_silent: list, rng) -> dict:
     weights = np.array([n * c["draws"] for c, n in zip(cells, n_silent)], float)
     miss = [(c["miss_rate"], w) for c, w in zip(cells, weights) if c["miss_rate"] is not None]
     out["miss_rate"] = float(sum(m * w for m, w in miss) / sum(w for _, w in miss)) if miss else None
+    # miss rate among the draws with a usable (finite) threshold: missed / silent failures, pooled over those draws
+    usable = [(c["miss_rate_if_defined"], c["n_silent_if_defined"]) for c in cells if c.get("miss_rate_if_defined") is not None]
+    total = sum(w for _, w in usable)
+    out["miss_rate_if_defined"] = float(sum(m * w for m, w in usable) / total) if total else None
     return out
 
 

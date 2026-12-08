@@ -103,3 +103,15 @@ def test_cross_conformal_with_identical_fold_models_reproduces_the_split_rule():
         assert defined and np.array_equal(flags, test >= conformal_threshold(fail, alpha))
     flags, defined = cross_conformal_flags(fail[:5], folds[:5], np.tile(test, (5, 1)), 0.05)
     assert not defined and flags.all()
+
+
+def test_fixed_budget_reliability_matches_simulation_and_review_example():
+    from contactscreen.conformal import prob_rule_defined, queries_for_reliability
+    # review example: p = 0.028, alpha = 0.05 (n_min = 19)
+    n95 = queries_for_reliability(0.028, 0.05, 0.95)
+    assert prob_rule_defined(n95, 0.028, 0.05) >= 0.95 > prob_rule_defined(n95 - 1, 0.028, 0.05)
+    assert 940 <= n95 <= 960
+    assert abs(prob_rule_defined(669, 0.028, 0.05) - 0.51) < 0.02
+    rng = np.random.default_rng(1)
+    sim = (rng.binomial(669, 0.028, size=200000) >= min_failures(0.05)).mean()
+    assert abs(sim - prob_rule_defined(669, 0.028, 0.05)) < 0.005

@@ -9,7 +9,10 @@ calibration-draw variability is reported instead of a single draw.
 Every variant spends the same full-order budget ``T``: ``eta@T`` calibrates on ``T`` pool queries; ``learned@T:F`` fits on
 ``F`` fresh queries (``generate_features.py``, tag ``fit``) and calibrates on ``T - F`` pool queries; ``xconf@T`` cross-fits the
 learned score in ``N_FOLDS_XC`` folds on the same ``T`` pool queries and uses the cross-conformal rule (Section 14; each
-query then pays ``N_FOLDS_XC`` scorings, timed). The per-query measurements are saved to
+query then pays ``N_FOLDS_XC`` scorings, timed). A variant whose score cannot be fitted (too few failures or good answers)
+is undefined in that draw and flags every query, so every variant is averaged over the same draws. ``miss_rate`` pools
+all draws (an undefined draw misses nothing); ``miss_rate_if_defined`` pools only the draws with a finite threshold.
+The per-query measurements are saved to
 ``results/learned_speedup_<problem>_seed<s>_raw.npz``; ``--reuse`` skips the timing and re-evaluates from that file. One
 thread; run alone (timings must not overlap), once per replicate, then aggregate with ``aggregate_speedup.py``:
     python scripts/run_learned_speedup.py --problem layered --seed 0
@@ -90,13 +93,13 @@ def draw_rows(feat, key, d, t_cold, rng) -> dict:
     perm = rng.permutation(len(pool_lab.eta))
     out, everything = {}, slice(None)
 
-    def evaluate(variant, cal_scores, test_scores, t_extra):
+    def evaluate(variant, cal_scores, test_scores, t_extra, force_undefined=False):
         cal = QueryLabels(cal_scores, pool_lab.silent[cal_idx], pool_lab.good[cal_idx], pool_lab.converged[cal_idx])
         test = QueryLabels(test_scores, test_eta.silent, test_eta.good, test_eta.converged)
         dd = {"t_rom": d["t_rom"] + t_extra}
         out[variant] = {rule: {"tau_defined": bool(np.isfinite(tau)),
                                **pipeline_row(flagged(test, tau), test, dd, t_cold, d["t_warm"], everything)}
-                        for rule, fn in RULES.items() for tau in [fn(cal)]}
+                        for rule, fn in RULES.items() for tau in [-np.inf if force_undefined else fn(cal)]}
 
     cal_idx = perm[:BUDGET]
     evaluate(f"eta@{BUDGET}", g("pool", "eta")[cal_idx], d["eta"], 0.0)
@@ -105,9 +108,11 @@ def draw_rows(feat, key, d, t_cold, rng) -> dict:
         rows = rng.permutation(len(fit_lab.eta))[:n_fit]
         rows = rows[fit_lab.converged[rows]]
         scorer = FeatureScorer.fit(g("fit", "X")[rows], fit_lab.silent[rows])
-        if scorer is None:
-            continue
         cal_idx = perm[:BUDGET - n_fit]
+        if scorer is None:          # too few failures or good answers to fit: the rule is undefined, every query falls back
+            flat = np.zeros(len(cal_idx))
+            evaluate(f"learned@{BUDGET}:{n_fit}", flat, np.zeros(len(d["eta"])), d["t_feat"], force_undefined=True)
+            continue
         evaluate(f"learned@{BUDGET}:{n_fit}", scorer.score(g("pool", "X")[cal_idx]), scorer.score(d["X"]), d["t_feat"])
     return out
 
@@ -146,8 +151,12 @@ def aggregate(rows: list) -> dict:
     """Mean and spread over draws of one (variant, rule) cell."""
     arr = lambda k: np.array([r[k] for r in rows], float)
     silent, missed = arr("n_silent").sum(), arr("missed").sum()
-    return {"draws": len(rows), "defined": float(np.mean([r["tau_defined"] for r in rows])),
-            "miss_rate": float(missed / silent) if silent else None, "fallback": float(arr("fallback").mean()),
+    usable = np.array([r["tau_defined"] for r in rows], bool)          # draws with a finite threshold
+    silent_def, missed_def = arr("n_silent")[usable].sum(), arr("missed")[usable].sum()
+    return {"draws": len(rows), "defined": float(usable.mean()),
+            "miss_rate": float(missed / silent) if silent else None,
+            "miss_rate_if_defined": float(missed_def / silent_def) if silent_def else None,
+            "n_silent_if_defined": float(silent_def), "fallback": float(arr("fallback").mean()),
             "speedup_cold": float(arr("speedup_cold").mean()), "speedup_cold_sd": float(arr("speedup_cold").std()),
             "speedup_warm": float(arr("speedup_warm").mean()), "speedup_warm_sd": float(arr("speedup_warm").std())}
 
@@ -234,27 +243,32 @@ def main() -> None:
     chosen = json.loads(fallback_json.read_text(encoding="utf-8"))["D"]["models"]
     problem, settings = make_problem(args.problem), make_settings(args.problem, args.seed)
     solver = FullOrderSolver(problem)
-    if args.reuse and not (RESULTS / f"learned_speedup_{args.problem}_seed{args.seed}_raw.npz").exists():
-        raise FileNotFoundError("--reuse needs a previous timing run")
-    t_build, built = time_call(lambda: build_models(problem, solver, problem.sample(np.random.default_rng(settings.seed), settings.n_train),
-                                                    settings))      # snapshot solves + POD + NMF, one time per replicate
-    models = {k: m for k, m in built.items() if k[0] == "nmf"}
-    rels = {k: chosen[f"{k[0]}|{k[1]}"]["chosen_rel"] for k in models}
-    mus = problem.sample(np.random.default_rng(SEEDS["timing_queries"] + args.seed), args.n_time)
-    log.info("%s: N=%d, %d timing queries, seed thresholds %s", problem.name, problem.n_dof, args.n_time, rels)
     raw_path = RESULTS / f"learned_speedup_{args.problem}_seed{args.seed}_raw.npz"
+    out_path = RESULTS / f"learned_speedup_{args.problem}_seed{args.seed}.json"
+    feat = np.load(feature_file)
     if args.reuse:
+        # Re-evaluation only: the timings (per query and one time) are those of the earlier timing run, kept unchanged,
+        # so a re-evaluation never mixes in measurements taken on a busy machine.
+        if not (raw_path.exists() and out_path.exists()):
+            raise FileNotFoundError("--reuse needs a previous timing run (raw .npz and result .json)")
+        previous = json.loads(out_path.read_text(encoding="utf-8"))
         m = load_raw(raw_path)
-        args.n_time = len(m["t_cold"])
+        args.n_time, args.repeats = len(m["t_cold"]), previous["repeats"]
+        rels = {tuple((k.split("|")[0], int(k.split("|")[1]))): v for k, v in previous["seed_rels"].items()}
+        cost, env = previous["one_time"], previous["environment"]
     else:
+        t_build, built = time_call(lambda: build_models(problem, solver, problem.sample(np.random.default_rng(settings.seed),
+                                                                                         settings.n_train), settings))
+        models = {k: mm for k, mm in built.items() if k[0] == "nmf"}   # snapshot solves + POD + NMF, one time per replicate
+        rels = {k: chosen[f"{k[0]}|{k[1]}"]["chosen_rel"] for k in models}
+        mus = problem.sample(np.random.default_rng(SEEDS["timing_queries"] + args.seed), args.n_time)
+        log.info("%s: N=%d, %d timing queries, seed thresholds %s", problem.name, problem.n_dof, args.n_time, rels)
         m = measure(problem, solver, models, rels, mus, args.repeats)
         save_raw(m, raw_path)
-    feat = np.load(feature_file)
-    cost = one_time_costs(feat, models, m, settings, t_build)
+        cost, env = one_time_costs(feat, models, m, settings, t_build), environment_info()
     result = {"problem": args.problem, "n_time": args.n_time, "repeats": args.repeats, "draws": args.draws, "budget": BUDGET,
               "fit_sizes": list(FIT_SIZES), "seed_rels": {f"{k[0]}|{k[1]}": v for k, v in rels.items()}, "seeds": SEEDS,
-              "environment": environment_info(), "one_time": cost, "models": summarise(m, feat, args.draws, np.random.default_rng(SEEDS["split"]))}
-    out_path = RESULTS / f"learned_speedup_{args.problem}_seed{args.seed}.json"
+              "environment": env, "one_time": cost, "models": summarise(m, feat, args.draws, np.random.default_rng(SEEDS["split"]))}
     out_path.write_text(json.dumps(result, indent=1), encoding="utf-8")
     log.info("wrote %s", out_path)
     print_tables(result)

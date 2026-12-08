@@ -1,0 +1,88 @@
+{
+ "problem": "membrane",
+ "n_replicates": 1,
+ "eps": 0.05,
+ "seeds": {
+  "split": 0,
+  "bootstrap": 1,
+  "enriched": 0,
+  "timing_queries": 10000,
+  "shift": 30000,
+  "features_fit": 20000
+ },
+ "environment": {
+  "python": "3.10.18",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "processor": "Intel64 Family 6 Model 158 Stepping 10, GenuineIntel",
+  "cpu_count": 12,
+  "numpy": "2.2.6",
+  "scipy": "1.15.3",
+  "fea_engine": "1.0.1",
+  "rom_engine": "0.2.0",
+  "blas": {
+   "name": "scipy-openblas",
+   "version": "0.3.29",
+   "configuration": "OpenBLAS 0.3.29  USE64BITINT DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=24"
+  },
+  "threads": {
+   "OMP_NUM_THREADS": "1",
+   "OPENBLAS_NUM_THREADS": "1",
+   "MKL_NUM_THREADS": "1"
+  },
+  "sparse_direct_solver": "SuperLU (scipy.sparse.linalg.splu)"
+ },
+ "models": {
+  "nmf|12": {
+   "n_queries": 800,
+   "accepted": 0.0,
+   "accepted_max_replicate": 0.0,
+   "accepted_with_contact": 0.0,
+   "violations": 0,
+   "relbound_median": 4.889367972700196,
+   "effectivity_median": 66.7520241323959,
+   "good_raw": 0.00875,
+   "good_repaired": 0.0225,
+   "err_ratio_median": 0.9486453425846071,
+   "repair_share_median": 0.08333333333333333
+  },
+  "nmf|24": {
+   "n_queries": 800,
+   "accepted": 0.0,
+   "accepted_max_replicate": 0.0,
+   "accepted_with_contact": 0.0,
+   "violations": 0,
+   "relbound_median": 1.115313367962297,
+   "effectivity_median": 29.396292078261965,
+   "good_raw": 0.49,
+   "good_repaired": 0.63875,
+   "err_ratio_median": 0.843875955298965,
+   "repair_share_median": 0.09027777777777778
+  },
+  "nmf|36": {
+   "n_queries": 800,
+   "accepted": 0.0,
+   "accepted_max_replicate": 0.0,
+   "accepted_with_contact": 0.0,
+   "violations": 0,
+   "relbound_median": 0.5820122295326289,
+   "effectivity_median": 22.350601964597676,
+   "good_raw": 0.8375,
+   "good_repaired": 0.8825,
+   "err_ratio_median": 0.8338348357928709,
+   "repair_share_median": 0.09027777777777778
+  },
+  "nmf|48": {
+   "n_queries": 800,
+   "accepted": 0.0,
+   "accepted_max_replicate": 0.0,
+   "accepted_with_contact": 0.0,
+   "violations": 0,
+   "relbound_median": 0.5638373198296658,
+   "effectivity_median": 27.08955259670891,
+   "good_raw": 0.92375,
+   "good_repaired": 0.9475,
+   "err_ratio_median": 0.852216059392681,
+   "repair_share_median": 0.08333333333333333
+  }
+ }
+}

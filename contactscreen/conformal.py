@@ -36,6 +36,31 @@ def min_failures(alpha: float) -> int:
     return math.ceil(1.0 / alpha) - 1
 
 
+def prob_rule_defined(n_queries: int, p: float, alpha: float) -> float:
+    """Probability that ``n_queries`` independent calibration queries with silent-failure rate ``p`` contain at least
+    ``min_failures(alpha)`` failures, i.e. that the class-conditional rule is defined at a fixed budget:
+    ``P(Binomial(n_queries, p) >= n_min)``."""
+    from scipy.stats import binom
+    if not 0.0 < p <= 1.0 or n_queries < 0:
+        raise ValueError("need 0 < p <= 1 and n_queries >= 0")
+    return float(binom.sf(min_failures(alpha) - 1, n_queries, p))
+
+
+def queries_for_reliability(p: float, alpha: float, reliability: float) -> int:
+    """Smallest fixed budget ``N`` with ``P(Binomial(N, p) >= n_min) >= reliability``. The number of queries needed to
+    observe ``n_min`` failures is ``n_min`` plus a negative-binomial count of good queries, so ``N`` is its quantile."""
+    from scipy.stats import nbinom
+    if not 0.0 < p <= 1.0 or not 0.0 < reliability < 1.0:
+        raise ValueError("need 0 < p <= 1 and 0 < reliability < 1")
+    n_min = min_failures(alpha)
+    n = int(nbinom.ppf(reliability, n_min, p)) + n_min
+    while prob_rule_defined(n, p, alpha) < reliability:          # guard against rounding in the quantile
+        n += 1
+    while n > n_min and prob_rule_defined(n - 1, p, alpha) >= reliability:
+        n -= 1
+    return n
+
+
 def conformal_threshold(fail_scores: np.ndarray, alpha: float) -> float:
     n = len(fail_scores)
     k = int(math.floor(alpha * (n + 1)))
