@@ -7,6 +7,7 @@ For every replicate, NMF model and budget ``T`` of full-order solves, ``N_SPLITS
   * ``xconf``  learned score cross-fitted in ``N_FOLDS_XC`` folds on all ``T``; each calibration failure is scored by the
                fold model that did not see it (``conformal.cross_conformal_flags``; theory: miss <= 2 alpha, check alpha).
 A learned variant whose score cannot be fitted (too few failures or good answers in a training part) flags every query.
+Rates are pooled over all splits and, as ``*_if_defined``, over the splits in which the rule was defined.
 Both learned variants use the same reduced hyper-parameter search (``FAST_GRID``) to keep the run short.
     python scripts/run_crossfit.py --problem block
 Writes ``results/crossfit_<problem>.json``. Needs ``generate_features.py`` output (the ``pool`` part only).
@@ -28,7 +29,7 @@ from contactscreen.environment import environment_info                          
 from contactscreen.features import FeatureScorer                                       # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from run_coverage import summarise                                                     # noqa: E402
+from run_coverage import DEFINED_TAG, if_defined, summarise_cells                        # noqa: E402
 
 log = logging.getLogger("run_crossfit")
 
@@ -97,8 +98,9 @@ def replicate_counts(data, key, budget: int, rng) -> dict:
         variants["xconf"] = xconf_flags(X, lab, cal, X[test_idx], rng)
         for name, by_alpha in variants.items():
             for a, (flags, defined) in by_alpha.items():
-                k = f"{name}|cc{a}"
-                totals[k] = totals.get(k, 0) + counts(test, flags, defined)
+                k, row = f"{name}|cc{a}", counts(test, flags, defined)
+                totals[k] = totals.get(k, 0) + row
+                totals[k + DEFINED_TAG] = totals.get(k + DEFINED_TAG, 0) + if_defined(row)
     return totals
 
 
@@ -139,7 +141,7 @@ def main() -> None:
     out = {"problem": args.problem, "n_replicates": len(files), "n_splits": N_SPLITS, "n_folds": N_FOLDS_XC,
            "fast_grid": FAST_GRID, "budgets": list(BUDGETS[args.problem]), "models": [f"{k[0]}|{k[1]}" for k in keys],
            "min_failures": {str(a): min_failures(a) for a in ALPHAS}, "seeds": SEEDS, "environment": environment_info(),
-           "cells": {k: summarise(rows, boot_rng) for k, rows in per_cell.items()}}
+           "cells": summarise_cells(per_cell, boot_rng)}
     path = RESULTS / f"crossfit_{args.problem}.json"
     path.write_text(json.dumps(out, indent=1), encoding="utf-8")
     log.info("wrote %s", path)

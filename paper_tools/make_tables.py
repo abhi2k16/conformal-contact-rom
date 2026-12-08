@@ -40,6 +40,7 @@ class Cells:
 
 
 def rates_table(R: Cells) -> str:
+    """Failure rate, AUC of eta and calibration budgets: expected (n_min / p) and for a 95 % chance of n_min failures."""
     rows = []
     for name, label in PROBLEMS:
         keys = {k.split(".")[3] + "|" + k.split(".")[4] for k in R.keys
@@ -49,15 +50,19 @@ def rates_table(R: Cells) -> str:
             kind, r = mk.split("|")
             pre = f"coverage.{name}.rates.{kind}.{r}"
             auc = R(f"{pre}.auc") if f"{pre}.auc" in R.keys else "--"
-            need = lambda a: R(f"{pre}.queries_needed@{a}") if f"{pre}.queries_needed@{a}" in R.keys else "--"
+            need = lambda field, a: R(f"{pre}.{field}@{a}") if f"{pre}.{field}@{a}" in R.keys else "--"
             first = label if i == 0 else ""
             rows.append(f"{first} & {kind.upper()} {r} & {R(pre + '.p')} & [{R(pre + '.p_ci.0')}, {R(pre + '.p_ci.1')}] & "
-                        f"{auc} & {need('0.05')} & {need('0.1')} \\\\")
-        rows.append("\\midrule")
-    rows[-1] = "\\bottomrule"
-    return ("\\begin{tabular}{llrcrrr}\n\\toprule\n"
-            "Benchmark & Dual basis & $p$ & 95\\,\\% interval & AUC of $\\eta$ & queries, $\\alpha = 0.05$ & queries, $\\alpha = 0.1$ \\\\\n"
-            "\\midrule\n" + "\n".join(rows) + "\n\\end{tabular}\n")
+                        f"{auc} & {need('queries_needed', '0.05')} & {need('queries_needed95', '0.05')} & "
+                        f"{need('queries_needed', '0.1')} & {need('queries_needed95', '0.1')} \\\\")
+        rows.append(r"\midrule")
+    rows[-1] = r"\bottomrule"
+    head = [r"\begin{tabular}{llrcrrrrr}", r"\toprule",
+            r" & & & & & \multicolumn{2}{c}{queries, $\alpha = 0.05$} & \multicolumn{2}{c}{queries, $\alpha = 0.1$} \\",
+            r"\cmidrule(lr){6-7}\cmidrule(lr){8-9}",
+            r"Benchmark & Dual basis & $p$ & 95\,\% interval & AUC of $\eta$ & $n_{\min}/p$ & 95\,\% & $n_{\min}/p$ & 95\,\% \\",
+            r"\midrule"]
+    return "\n".join(head + rows + [r"\end{tabular}"]) + "\n"
 
 
 def equal_budget_table(R: Cells, alpha: str) -> str:
@@ -80,21 +85,49 @@ def equal_budget_table(R: Cells, alpha: str) -> str:
     return head + "\n".join(rows) + "\n\\end{tabular}\n"
 
 
+LAYERED_PIPELINES = (   # (label, guarantee, result-cell prefix or None for the exact-error screen)
+    ("warm start only (all queries to the full-order solve)", "--", "eta@160.flag_all"),
+    ("$\eta$, $\cc(0.1)$", "proved", "eta@160.cc0.1"),
+    ("learned, split 40 / 120, $\cc(0.1)$", "proved", "learned@160:40.cc0.1"),
+    ("learned, split 80 / 80, $\cc(0.1)$", "proved", "learned@160:80.cc0.1"),
+    ("learned, cross-fitted, $\xconf(0.1)$", "measured", "xconf@160.cc0.1"),
+    ("exact-error screen (reference)", "--", None),
+)
+
+
 def layered_speedup_table(R: Cells) -> str:
+    """Layered block at T = 160: every pipeline per model, with the guarantee it carries (Section 4.5.3)."""
     rows = []
+    opt = lambda key: R(key) if key in R.keys else "--"
     for r in (8, 12, 16, 24):
         pre = f"learned.speedup.layered.models.nmf.{r}"
-        cells = [R(f"{pre}.silent_rate")]
-        for variant in ("eta@160", "xconf@160"):
-            c = f"{pre}.{variant}.cc0.1"
-            cells += [f"{R(c + '.speedup_cold')} / {R(c + '.speedup_warm')}", R(c + ".miss_rate"), R(c + ".fallback")]
-        cells.append(f"{R(pre + '.exact_error.speedup_cold')} / {R(pre + '.exact_error.speedup_warm')}")
-        rows.append(f"NMF {r} & " + " & ".join(cells) + " \\\\")
-    return ("\\begin{tabular}{lrrrrrrrr}\n\\toprule\n"
-            " & & \\multicolumn{3}{c}{$\\eta$, $\\cc(0.1)$} & \\multicolumn{3}{c}{cross-fitted, $\\xconf(0.1)$} & exact-error \\\\\n"
-            "\\cmidrule(lr){3-5}\\cmidrule(lr){6-8}\n"
-            "Model & $p$ & speedup & miss & fallback & speedup & miss & fallback & speedup \\\\\n\\midrule\n"
-            + "\n".join(rows) + "\n\\bottomrule\n\\end{tabular}\n")
+        for i, (label, guarantee, cell) in enumerate(LAYERED_PIPELINES):
+            first = f"NMF {r} & {R(pre + '.silent_rate')}" if i == 0 else " & "
+            if cell is None:
+                c = f"{pre}.exact_error"
+                vals = [f"{R(c + '.speedup_cold')} / {R(c + '.speedup_warm')}", "0", "--", R(c + ".fallback"), "--"]
+            else:
+                c = f"{pre}.{cell}"
+                undefined_by_design = cell.endswith("flag_all")
+                vals = [f"{R(c + '.speedup_cold')} / {R(c + '.speedup_warm')}", "0" if undefined_by_design else R(c + ".miss_rate"),
+                        "--" if undefined_by_design else opt(c + ".miss_rate_if_defined"), R(c + ".fallback"),
+                        "--" if undefined_by_design else R(c + ".defined")]
+            rows.append(f"{first} & {label} & {guarantee} & " + " & ".join(vals) + " \\\\")
+        rows.append("\midrule")
+    rows[-1] = "\bottomrule"
+    return ("\begin{tabular}{lrllrrrrr}
+\toprule
+"
+            " & & & & & \multicolumn{2}{c}{miss rate} & & \\
+\cmidrule(lr){6-7}
+"
+            "Model & $p$ & Pipeline & Guarantee & speedup & all draws & if defined & fallback & defined \\
+\midrule
+"
+            + "
+".join(rows) + "
+\end{tabular}
+")
 
 
 def layered_cost_table(R: Cells) -> str:

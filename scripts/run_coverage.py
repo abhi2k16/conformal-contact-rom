@@ -5,6 +5,11 @@ in-range pool is split at random into a calibration part (``n_cal`` queries) and
 calibrated on the first and scored on the second. Counts are pooled over splits within a replicate; intervals are
 95% percentile bootstrap intervals over replicates (the replicates are the independent units).
 
+Experiment B also gives the fixed-budget view: the budget at which the rule is defined with probability ``RELIABILITY``
+(``queries_needed95``) and the probability that the expected budget ``n_min / p`` suffices (``prob_defined_at_mean``).
+Miss and false-alarm rates are pooled over all splits (an undefined rule flags every query) and, as ``*_if_defined``,
+over the splits with a finite threshold only.
+
 Rules: ``cc<alpha>`` class-conditional conformal (miss rate among silent failures <= alpha), ``crc<delta>`` conformal
 risk control (silent failure that is accepted <= delta per query), ``heur`` the 0.9 x min margin rule (no guarantee).
     python scripts/run_coverage.py --problem membrane
@@ -25,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from contactscreen.audit import load_audit                                           # noqa: E402
 from contactscreen.config import AUDIT_DIR, PROBLEMS, RESULTS, SEEDS               # noqa: E402
 from contactscreen.conformal import (auc, conformal_threshold, heuristic_threshold, labels, min_failures,   # noqa: E402
-                                     outcome, risk_threshold)
+                                     outcome, prob_rule_defined, queries_for_reliability, risk_threshold)
 from contactscreen.environment import environment_info                              # noqa: E402
 
 log = logging.getLogger("run_coverage")
@@ -35,6 +40,8 @@ DELTAS = (0.01, 0.02)
 N_SPLITS = 100
 N_BOOT = 2000
 CI = (2.5, 97.5)
+RELIABILITY = 0.95              # fixed-budget planning: chance that the calibration set holds n_min failures
+DEFINED_TAG = "#defined"        # suffix of the per-rule totals restricted to splits with a finite threshold
 COLS = ("miss", "silent", "false_alarm", "good", "flagged", "n", "finite", "splits")
 
 
@@ -67,7 +74,26 @@ def replicate_counts(audit, key: tuple, n_cal: int, rng: np.random.Generator, fi
             o = outcome(test, tau, strict)
             row = np.array([o["miss"], o["silent"], o["false_alarm"], o["good"], o["flagged"], o["n"], float(o["tau_finite"]), 1.0])
             totals[rule] = totals.get(rule, 0) + row
+            totals[rule + DEFINED_TAG] = totals.get(rule + DEFINED_TAG, 0) + if_defined(row)
     return totals
+
+
+def if_defined(row: np.ndarray) -> np.ndarray:
+    """The count row of one split if the rule was defined there (finite threshold), else zeros."""
+    return row if row[COLS.index("finite")] > 0 else np.zeros_like(row)
+
+
+def summarise_cells(per_rule: dict, boot_rng) -> dict:
+    """``{rule: summary}``; each summary adds the miss and false-alarm rates pooled over the splits in which the rule
+    was defined only (no bootstrap, so the random streams of the other summaries are unchanged)."""
+    out = {}
+    for rule, rows in per_rule.items():
+        if rule.endswith(DEFINED_TAG):
+            continue
+        arr = np.array(per_rule[rule + DEFINED_TAG])
+        out[rule] = {**summarise(rows, boot_rng), "miss_if_defined": ratio(arr, "miss", "silent"),
+                     "fpr_if_defined": ratio(arr, "false_alarm", "good")}
+    return out
 
 
 def ratio(arr: np.ndarray, num: str, den: str):
@@ -111,8 +137,12 @@ def failure_rates(audits: list, key: tuple, boot_rng, field: str) -> dict:
     lo, hi = (float(x) for x in np.percentile(ps, CI))
     need = lambda rate, a: math.ceil(min_failures(a) / rate) if rate > 0 else None
     auc_ci = [float(x) for x in np.percentile(boot_rng.choice(aucs, size=(N_BOOT, len(aucs))).mean(axis=1), CI)] if aucs else None
+    reliable = lambda a: queries_for_reliability(p, a, RELIABILITY) if p > 0 else None
+    at_mean = lambda a: prob_rule_defined(need(p, a), p, a) if p > 0 else None
     return {"p": float(p), "p_ci": [lo, hi], "auc": float(np.mean(aucs)) if aucs else None, "auc_ci": auc_ci,
             **{f"queries_needed@{a}": need(p, a) for a in ALPHAS},
+            **{f"queries_needed95@{a}": reliable(a) for a in ALPHAS},
+            **{f"prob_defined_at_mean@{a}": at_mean(a) for a in ALPHAS},
             **{f"queries_needed_range@{a}": [need(hi, a), need(lo, a)] for a in ALPHAS}}
 
 
@@ -138,8 +168,8 @@ def main() -> None:
             for a in audits:
                 for rule, row in replicate_counts(a, key, n_cal, rng, args.indicator).items():
                     per_rule.setdefault(rule, []).append(row)
-            for rule, rows in per_rule.items():
-                out["cells"][f"{key[0]}|{key[1]}|{n_cal}|{rule}"] = summarise(rows, boot_rng)
+            for rule, summary in summarise_cells(per_rule, boot_rng).items():
+                out["cells"][f"{key[0]}|{key[1]}|{n_cal}|{rule}"] = summary
         log.info("model %s done", key)
     path = RESULTS / (f"coverage_{args.problem}.json" if args.indicator == "eta" else f"coverage_{args.problem}_{args.indicator}.json")
     path.write_text(json.dumps(out, indent=1), encoding="utf-8")
