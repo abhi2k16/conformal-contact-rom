@@ -166,17 +166,21 @@ def summary_numbers() -> dict:
             out[f"sum.G.{name}.{tag}.auc.min"], out[f"sum.G.{name}.{tag}.auc.max"] = fmt_rate(min(aucs)), fmt_rate(max(aucs))
     # J: speedups on layered, ranges over models
     sp = load("learned_speedup_layered.json")["models"]
-    for variant in ("eta@160", "xconf@160"):
+    for variant, tag in (("eta@160", "eta"), ("xconf@160", "xconf"), ("learned@160:40", "split40"), ("learned@160:80", "split80")):
         for kind in ("speedup_cold", "speedup_warm"):
             vals = [v["cells"][f"{variant}|cc0.1"][kind] for v in sp.values()]
-            out[f"sum.J.{variant.split('@')[0]}.cc0.1.{kind}.min"] = f"{min(vals):.1f}"
-            out[f"sum.J.{variant.split('@')[0]}.cc0.1.{kind}.max"] = f"{max(vals):.1f}"
+            out[f"sum.J.{tag}.cc0.1.{kind}.min"] = f"{min(vals):.1f}"
+            out[f"sum.J.{tag}.cc0.1.{kind}.max"] = f"{max(vals):.1f}"
+        miss = [v["cells"][f"{variant}|cc0.1"]["miss_rate"] for v in sp.values() if v["cells"][f"{variant}|cc0.1"]["miss_rate"] is not None]
+        out[f"sum.J.{tag}.cc0.1.miss.max"] = fmt_miss(max(miss))
+        usable = [v["cells"][f"{variant}|cc0.1"].get("miss_rate_if_defined") for v in sp.values()]
+        usable = [m for m in usable if m is not None]
+        if usable:
+            out[f"sum.J.{tag}.cc0.1.missdef.max"] = fmt_miss(max(usable))
     flag_all = [v["cells"]["eta@160|flag_all"]["speedup_warm"] for v in sp.values()]
     out["sum.J.flagall.warm.min"], out["sum.J.flagall.warm.max"] = f"{min(flag_all):.1f}", f"{max(flag_all):.1f}"
     exact_error = [v["exact_error"]["speedup_cold"] for v in sp.values()]
     out["sum.J.exact_error.cold.min"], out["sum.J.exact_error.cold.max"] = f"{min(exact_error):.1f}", f"{max(exact_error):.1f}"
-    xmiss = [v["cells"]["xconf@160|cc0.1"]["miss_rate"] for v in sp.values()]
-    out["sum.J.xconf.cc0.1.miss.max"] = fmt_miss(max(xmiss))
     # H: condensed solver against the suite solver
     for name in ("membrane", "block"):
         h = load(f"condensed_{name}.json")["H"]
@@ -245,11 +249,19 @@ def summary_numbers() -> dict:
             alpha = float(k.split("|")[3])
             if c["defined"] == 1.0 and c["miss"] is not None:
                 dev[alpha] = max(dev[alpha], abs(c["miss"] - alpha))
+    cp_miss = {"0.05": 0.0, "0.1": 0.0}
+    for name in PROBLEMS:
+        for k, c in load(f"fewfailures_{name}.json")["L"].items():
+            kind, r, variant, alpha, eps_low = k.split("|")
+            if variant == "cp" and c["miss"] is not None:
+                cp_miss[alpha] = max(cp_miss[alpha], c["miss"])
+    out["sum.L.cp.maxmiss.0.05"], out["sum.L.cp.maxmiss.0.1"] = fmt_miss(cp_miss["0.05"]), fmt_miss(cp_miss["0.1"])
     out.update({"sum.L.cells": str(total), "sum.L.fprlower": str(fpr_lower), "sum.L.cp.defmore": str(cp_def_more),
                 "sum.L.exact_ratio.defmore": str(exact_ratio_def_more), "sum.L.exact_ratio.defgain": f"{exact_ratio_def_gain:.2f}"})
     out["sum.M.maxdev.0.05"], out["sum.M.maxdev.0.1"] = fmt_miss(dev[0.05]), fmt_miss(dev[0.1])
     # S: residual-projection features against the base learned indicator, every cell (model, budget, alpha, variant)
     lower, higher, cells, best_drop, worst_rise, s_miss = 0, 0, 0, 0.0, 0.0, 0.0
+    best_cell, worst_cell = None, None
     for name in PROBLEMS:
         rp = load(f"resproj_{name}.json")
         for k, c in rp["cells"].items():
@@ -263,11 +275,19 @@ def summary_numbers() -> dict:
             delta = c["fpr"] - base["fpr"]
             lower += int(delta < -S_TOL)
             higher += int(delta > S_TOL)
-            best_drop, worst_rise = min(best_drop, delta), max(worst_rise, delta)
+            if delta < best_drop:
+                best_drop, best_cell = delta, (name, model, r, budget, variant, rule, base["fpr"], c["fpr"])
+            if delta > worst_rise:
+                worst_rise, worst_cell = delta, (name, model, r, budget, variant, rule, base["fpr"], c["fpr"])
             if rule == "cc0.1" and c["miss"] is not None:
                 s_miss = max(s_miss, c["miss"])
     out.update({"sum.S.tol": f"{S_TOL:g}", "sum.S.cells": str(cells), "sum.S.lower": str(lower), "sum.S.higher": str(higher),
                 "sum.S.bestdrop": f"{-best_drop:.3f}", "sum.S.worstrise": f"{worst_rise:.3f}", "sum.S.maxmiss.cc0.1": fmt_miss(s_miss)})
+    for tag, cell in (("best", best_cell), ("worst", worst_cell)):
+        name, model, r, budget, variant, rule, fpr_base, fpr_variant = cell
+        out.update({f"sum.S.{tag}.problem": name, f"sum.S.{tag}.model": f"{model.upper()}~{r}", f"sum.S.{tag}.budget": budget,
+                    f"sum.S.{tag}.variant": variant, f"sum.S.{tag}.alpha": rule.replace("cc", ""),
+                    f"sum.S.{tag}.base": fmt_rate(fpr_base), f"sum.S.{tag}.fpr": fmt_rate(fpr_variant)})
     # T: deterministic residual bound
     viol, comp_max = 0, {}
     for name in PROBLEMS:
@@ -281,6 +301,18 @@ def summary_numbers() -> dict:
         out[f"sum.T.{name}.pengood.min"], out[f"sum.T.{name}.pengood.max"] = f"{100 * min(pg):.1f}", f"{100 * max(pg):.1f}"
         out[f"sum.T.{name}.pensilent.min"], out[f"sum.T.{name}.pensilent.max"] = f"{100 * min(ps):.1f}", f"{100 * max(ps):.1f}"
     out["sum.T.violations"] = str(viol)
+    viol2, acc2, eff2, good_raw, good_rep, ratio2 = 0, 0.0, [], [], [], []
+    for name in PROBLEMS:
+        rep = load(f"repaired_{name}.json")["models"]
+        viol2 += sum(v["violations"] for v in rep.values())
+        acc2 = max(acc2, max(v["accepted_max_replicate"] for v in rep.values()))
+        eff2 += [v["effectivity_median"] for v in rep.values() if v["effectivity_median"] is not None]
+        ratio2 += [v["err_ratio_median"] for v in rep.values() if v["err_ratio_median"] is not None]
+        e = [v["effectivity_median"] for v in rep.values() if v["effectivity_median"] is not None]
+        out[f"sum.T2.{name}.effectivity.min"], out[f"sum.T2.{name}.effectivity.max"] = f"{min(e):.0f}", f"{max(e):.0f}"
+    out.update({"sum.T2.violations": str(viol2), "sum.T2.accepted.max": fmt_rate(acc2),
+                "sum.T2.effectivity.min": f"{min(eff2):.0f}", "sum.T2.effectivity.max": f"{max(eff2):.0f}",
+                "sum.T2.errratio.min": f"{min(ratio2):.2f}", "sum.T2.errratio.max": f"{max(ratio2):.2f}"})
     eff = [v["effectivity_median"] for v in load("bound_layered.json")["models"].values() if v["effectivity_median"]]
     out["sum.T.layered.effectivity"] = f"{min(eff):.1f}" if eff else "--"
     # X: exactly valid all-folds rule against the cross-fitted rule (cells: model, budget, variant, level)

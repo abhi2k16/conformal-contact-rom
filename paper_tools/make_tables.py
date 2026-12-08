@@ -85,13 +85,13 @@ def equal_budget_table(R: Cells, alpha: str) -> str:
     return head + "\n".join(rows) + "\n\\end{tabular}\n"
 
 
-LAYERED_PIPELINES = (   # (label, guarantee, result-cell prefix or None for the exact-error screen)
-    ("warm start only (all queries to the full-order solve)", "--", "eta@160.flag_all"),
-    ("$\eta$, $\cc(0.1)$", "proved", "eta@160.cc0.1"),
-    ("learned, split 40 / 120, $\cc(0.1)$", "proved", "learned@160:40.cc0.1"),
-    ("learned, split 80 / 80, $\cc(0.1)$", "proved", "learned@160:80.cc0.1"),
-    ("learned, cross-fitted, $\xconf(0.1)$", "measured", "xconf@160.cc0.1"),
-    ("exact-error screen (reference)", "--", None),
+LAYERED_PIPELINES = (   # (label, guarantee, result-cell prefix; None for the exact-error screen)
+    (r"all to full-order solve, warm start", "--", "eta@160.flag_all"),
+    (r"$\eta$, $\cc(0.1)$", "proved", "eta@160.cc0.1"),
+    (r"learned, split 40\,/\,120, $\cc(0.1)$", "proved", "learned@160:40.cc0.1"),
+    (r"learned, split 80\,/\,80, $\cc(0.1)$", "proved", "learned@160:80.cc0.1"),
+    (r"learned, cross-fitted, $\xconf(0.1)$", "measured", "xconf@160.cc0.1"),
+    (r"exact-error screen (reference)", "--", None),
 )
 
 
@@ -106,28 +106,21 @@ def layered_speedup_table(R: Cells) -> str:
             if cell is None:
                 c = f"{pre}.exact_error"
                 vals = [f"{R(c + '.speedup_cold')} / {R(c + '.speedup_warm')}", "0", "--", R(c + ".fallback"), "--"]
+            elif cell.endswith("flag_all"):          # no screen: nothing is accepted, nothing is missed
+                c = f"{pre}.{cell}"
+                vals = [f"{R(c + '.speedup_cold')} / {R(c + '.speedup_warm')}", "0", "--", R(c + ".fallback"), "--"]
             else:
                 c = f"{pre}.{cell}"
-                undefined_by_design = cell.endswith("flag_all")
-                vals = [f"{R(c + '.speedup_cold')} / {R(c + '.speedup_warm')}", "0" if undefined_by_design else R(c + ".miss_rate"),
-                        "--" if undefined_by_design else opt(c + ".miss_rate_if_defined"), R(c + ".fallback"),
-                        "--" if undefined_by_design else R(c + ".defined")]
-            rows.append(f"{first} & {label} & {guarantee} & " + " & ".join(vals) + " \\\\")
-        rows.append("\midrule")
-    rows[-1] = "\bottomrule"
-    return ("\begin{tabular}{lrllrrrrr}
-\toprule
-"
-            " & & & & & \multicolumn{2}{c}{miss rate} & & \\
-\cmidrule(lr){6-7}
-"
-            "Model & $p$ & Pipeline & Guarantee & speedup & all draws & if defined & fallback & defined \\
-\midrule
-"
-            + "
-".join(rows) + "
-\end{tabular}
-")
+                vals = [f"{R(c + '.speedup_cold')} / {R(c + '.speedup_warm')}", R(c + ".miss_rate"),
+                        opt(c + ".miss_rate_if_defined"), R(c + ".fallback"), R(c + ".defined")]
+            rows.append(f"{first} & {label} & {guarantee} & " + " & ".join(vals) + r" \\")
+        rows.append(r"\midrule")
+    rows[-1] = r"\bottomrule"
+    head = [r"\begin{tabular}{lrllrrrrr}", r"\toprule",
+            r" & & & & & \multicolumn{2}{c}{miss rate} & & \\", r"\cmidrule(lr){6-7}",
+            r"Model & $p$ & Pipeline & Guarantee & speedup, cold / warm & all draws & if defined & fallback & defined \\",
+            r"\midrule"]
+    return "\n".join(head + rows + [r"\end{tabular}"]) + "\n"
 
 
 def layered_cost_table(R: Cells) -> str:

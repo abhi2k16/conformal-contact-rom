@@ -29,6 +29,7 @@ STYLE = {"font.size": 10, "axes.labelsize": 10, "axes.titlesize": 10, "xtick.lab
          "legend.fontsize": 8.5, "savefig.bbox": "tight", "pdf.fonttype": 42}
 PROBLEMS = (("membrane", "Membrane", "o"), ("block", "Block", "s"), ("layered", "Layered block", "^"))
 COLORS = {"membrane": "#1f77b4", "block": "#d62728", "layered": "#2ca02c"}
+LEGEND_LARGE = 9.5                             # legends of the ROC and graded-shift figures (review: enlarge)
 
 log = logging.getLogger("make_figures")
 
@@ -52,12 +53,14 @@ def calibration_cost() -> None:
     import numpy as np
     from contactscreen.audit import load_audit
     from contactscreen.config import AUDIT_DIR
-    from contactscreen.conformal import min_failures
+    from contactscreen.conformal import min_failures, queries_for_reliability
 
     n_min = min_failures(0.05)
     fig, (ax, bx) = plt.subplots(1, 2, figsize=(W_IN, 0.4 * W_IN))
     ps = [10 ** (x / 50) for x in range(-100, 1)]
     ax.plot(ps, [n_min / p for p in ps], color="0.5", lw=1.2, ls="--", label=f"$n_{{\min}}/p$, $n_{{\min}} = {n_min}$")
+    ax.plot(ps, [queries_for_reliability(p, 0.05, 0.95) for p in ps], color="0.2", lw=1.0, ls=":",
+            label="95 % chance of $n_{\min}$ failures")
     for name, label, marker in PROBLEMS:
         rates = load(f"coverage_{name}.json")["rates"]
         x = [r["p"] for r in rates.values()]
@@ -94,7 +97,7 @@ GRADED_MODEL = {"membrane": "nmf|48", "block": "nmf|8", "layered": "nmf|8"}     
 def graded_shift() -> None:
     """Miss rate and fallback share against the shift size, cc(0.1): eta, cross-fitted indicator, 5 % padded guard."""
     shifts = [0.0, 0.02, 0.05, 0.10, 0.15, 0.20]
-    fig, axes = plt.subplots(1, 2, figsize=(W_IN, 0.42 * W_IN))
+    fig, axes = plt.subplots(1, 2, figsize=(W_IN, 0.52 * W_IN))
     for name, label, marker in PROBLEMS:
         sh = load(f"shift_{name}.json")
         model = GRADED_MODEL[name]
@@ -120,8 +123,9 @@ def graded_shift() -> None:
                 plt.Line2D([], [], color="0.3", ls=":", lw=1.6)]
     labels_ += ["cross-fitted indicator", r"analytical indicator $\eta$ (left only)",
                 f"with {100 * PAD_SHOWN:.0f} % padded guard (right only)"]
-    fig.legend(handles, labels_, loc="lower center", ncol=3, frameon=False, fontsize=8)
-    fig.tight_layout(rect=[0, 0.17, 1, 1])
+    fig.legend(handles, labels_, loc="lower center", ncol=2, frameon=False, fontsize=LEGEND_LARGE, handlelength=2.6,
+               columnspacing=1.6)
+    fig.tight_layout(rect=[0, 0.27, 1, 1])
     save(fig, "graded_shift.pdf")
 
 
@@ -383,7 +387,7 @@ def roc_curves() -> None:
         ax.plot([0, 1], [0, 1], color="0.6", lw=0.8, ls=":")
         ax.set_title(label)
         ax.set_xlabel("false-alarm rate")
-        ax.legend(loc="lower right", frameon=False)
+        ax.legend(loc="lower right", frameon=False, fontsize=LEGEND_LARGE, handlelength=2.6)
         ax.grid(True, lw=0.4, alpha=0.5)
     axes[0].set_ylabel("share of silent failures flagged")
     fig.tight_layout()
