@@ -86,12 +86,12 @@ def equal_budget_table(R: Cells, alpha: str) -> str:
 
 
 LAYERED_PIPELINES = (   # (label, guarantee, result-cell prefix; None for the exact-error screen)
-    (r"all to full-order solve, warm start", "--", "eta@160.flag_all"),
-    (r"$\eta$, $\cc(0.1)$", "proved", "eta@160.cc0.1"),
-    (r"learned, split 40\,/\,120, $\cc(0.1)$", "proved", "learned@160:40.cc0.1"),
-    (r"learned, split 80\,/\,80, $\cc(0.1)$", "proved", "learned@160:80.cc0.1"),
-    (r"learned, cross-fitted, $\xconf(0.1)$", "measured", "xconf@160.cc0.1"),
-    (r"exact-error screen (reference)", "--", None),
+    (r"warm start only", "--", "eta@160.flag_all"),
+    (r"$\eta$", "proved", "eta@160.cc0.1"),
+    (r"split 40\,/\,120", "proved", "learned@160:40.cc0.1"),
+    (r"split 80\,/\,80", "proved", "learned@160:80.cc0.1"),
+    (r"cross-fitted", "measured", "xconf@160.cc0.1"),
+    (r"exact error", "--", None),
 )
 
 
