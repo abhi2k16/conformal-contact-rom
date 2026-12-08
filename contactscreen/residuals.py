@@ -43,9 +43,37 @@ def min_eigenvalue(K: sp.spmatrix) -> float:
     return float(value)
 
 
+FLOOR_MARGIN = 1e-6             # relative margin below the Lanczos estimate at which the floor is verified
+
+
+def is_positive_definite(A: sp.spmatrix) -> bool:
+    """Inertia test: a sparse LU of ``A`` with symmetric ordering and diagonal pivoting is an ``L D L^T``-type
+    factorisation, so by Sylvester's law of inertia ``A`` is positive definite iff every pivot is positive. Exact up to
+    floating-point rounding in the factorisation; a ``RuntimeError`` (singular pivot) means not positive definite."""
+    try:
+        lu = spla.splu(sp.csc_matrix(A), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
+                       options={"SymmetricMode": True})
+    except RuntimeError:
+        return False
+    if not np.array_equal(lu.perm_r, lu.perm_c):
+        raise RuntimeError("the factorisation pivoted off the diagonal; the inertia test does not apply")
+    return bool(np.all(lu.U.diagonal() > 0))
+
+
+def verified_floor(K: sp.spmatrix, margin: float = FLOOR_MARGIN) -> tuple:
+    """``(estimate, floor)``: the Lanczos estimate of ``lambda_min(K)`` and ``floor = (1 - margin) estimate``, checked by
+    the inertia test of ``K - floor I`` (so ``lambda_min(K) > floor`` up to rounding in the factorisation)."""
+    estimate = min_eigenvalue(K)
+    floor = (1.0 - margin) * estimate
+    if not is_positive_definite(K - floor * sp.identity(K.shape[0], format="csc")):
+        raise RuntimeError(f"K - {floor:.6g} I is not positive definite; the Lanczos estimate is not a lower bound")
+    return estimate, floor
+
+
 class StiffnessFloor:
-    """Lower bound of ``lambda_min(K(mu))``: exact for constant ``K``; for the layered block ``K = K_l + rho K_u``,
-    ``lambda_min(K) >= min(1, rho) lambda_min(K_l + K_u)`` because ``K_l + rho K_u >= min(1, rho) (K_l + K_u)``."""
+    """Verified lower bound of ``lambda_min(K(mu))`` (``verified_floor``): for constant ``K`` the floor of ``K``; for the
+    layered block ``K = K_l + rho K_u``, ``lambda_min(K) >= min(1, rho) lambda_min(K_l + K_u)`` because
+    ``K_l + rho K_u >= min(1, rho) (K_l + K_u)``."""
 
     def __init__(self, problem: ContactProblem):
         self.layered = bool(getattr(problem, "layered", False))
@@ -53,7 +81,7 @@ class StiffnessFloor:
         if self.layered:
             mid = mid.copy()
             mid[0] = 1.0                              # rho = 1 gives K_lower + K_upper
-        self.base = min_eigenvalue(problem.stiffness(mid))
+        self.estimate, self.base = verified_floor(problem.stiffness(mid))
 
     def __call__(self, mu: np.ndarray) -> float:
         return self.base * (min(1.0, float(mu[0])) if self.layered else 1.0)
