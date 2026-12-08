@@ -36,6 +36,7 @@ log = logging.getLogger("run_accepted")
 ALPHA = 0.10
 N_SPLITS = 20
 QUANTITIES = ("pen_rel", "lam_err", "force_err")
+ZERO_FORCE = 1.0 - 1e-9        # multiplier error of one: no contact force where the full-order solution has contact
 PENETRATION_TOL = 1e-8          # relative penetration counted as non-zero (rounding only below)
 REPAIRED_DIR = RESULTS / "repaired"
 
@@ -60,7 +61,9 @@ def summary(values: dict, err: np.ndarray) -> dict:
     pen = values["pen_rel"]
     out = {"n_accepted": int(len(pen)), "share_penetrating": float(np.mean(pen > PENETRATION_TOL)) if len(pen) else None,
            "share_silent": float(np.mean(err > EPS)) if len(err) else None,
-           "share_with_contact": float(np.mean(np.isfinite(values["lam_err"]))) if len(pen) else None}
+           "share_with_contact": float(np.mean(np.isfinite(values["lam_err"]))) if len(pen) else None,
+           # lam~ = 0 although the full-order solution has contact gives a multiplier error of exactly one
+           "share_no_contact_force": float(np.mean(values["lam_err"] >= ZERO_FORCE)) if len(pen) else None}
     for name in QUANTITIES:
         v = values[name]
         out[name] = {"median": q(v, 0.5), "q95": q(v, 0.95), "max": float(np.nanmax(v)) if np.isfinite(v).any() else None}

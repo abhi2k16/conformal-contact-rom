@@ -42,6 +42,7 @@
     "share_penetrating": 1.0,
     "share_silent": 0.15391779198239006,
     "share_with_contact": 1.0,
+    "share_no_contact_force": 0.0,
     "pen_rel": {
      "median": 0.017477609890327192,
      "q95": 0.030241301035250308,
@@ -63,6 +64,7 @@
     "share_penetrating": 1.0,
     "share_silent": 0.12332199080133119,
     "share_with_contact": 1.0,
+    "share_no_contact_force": 0.0,
     "pen_rel": {
      "median": 0.018354844110871238,
      "q95": 0.03258580604222243,
@@ -86,6 +88,7 @@
     "share_penetrating": 1.0,
     "share_silent": 0.03195257887776309,
     "share_with_contact": 1.0,
+    "share_no_contact_force": 0.0,
     "pen_rel": {
      "median": 0.013123037666177619,
      "q95": 0.026588684991905354,
@@ -107,6 +110,7 @@
     "share_penetrating": 1.0,
     "share_silent": 0.02641267477455117,
     "share_with_contact": 1.0,
+    "share_no_contact_force": 0.0,
     "pen_rel": {
      "median": 0.013905315434676933,
      "q95": 0.02929840298600757,
@@ -130,6 +134,7 @@
     "share_penetrating": 1.0,
     "share_silent": 0.00898100869846011,
     "share_with_contact": 1.0,
+    "share_no_contact_force": 0.0,
     "pen_rel": {
      "median": 0.009041970265912436,
      "q95": 0.020999484612668887,
@@ -151,6 +156,7 @@
     "share_penetrating": 1.0,
     "share_silent": 0.007013900275090634,
     "share_with_contact": 1.0,
+    "share_no_contact_force": 0.0,
     "pen_rel": {
      "median": 0.009509663917414089,
      "q95": 0.02400097461673427,

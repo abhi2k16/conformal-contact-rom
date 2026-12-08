@@ -313,6 +313,28 @@ def summary_numbers() -> dict:
     out.update({"sum.T2.violations": str(viol2), "sum.T2.accepted.max": fmt_rate(acc2),
                 "sum.T2.effectivity.min": f"{min(eff2):.0f}", "sum.T2.effectivity.max": f"{max(eff2):.0f}",
                 "sum.T2.errratio.min": f"{min(ratio2):.2f}", "sum.T2.errratio.max": f"{max(ratio2):.2f}"})
+    # T2, unrepaired displacement bounded by the triangle inequality
+    orig = [v for name in PROBLEMS for v in load(f"repaired_{name}.json")["models"].values()]
+    out["sum.T2.orig.accepted.max"] = fmt_rate(max(v["accepted_orig"] for v in orig))
+    out["sum.T2.orig.violations"] = str(sum(v["violations_orig"] for v in orig))
+    # U: what accepted answers still get wrong (penetration in % of the largest obstacle offset)
+    cells = {(name, m, rule): c for name in PROBLEMS for m, rules in load(f"accepted_{name}.json")["models"].items()
+             for rule, c in rules.items()}
+    pen_med = [c["pen_rel"]["median"] for c in cells.values()]
+    out["sum.U.pen.median.min"], out["sum.U.pen.median.max"] = f"{100 * min(pen_med):.1f}", f"{100 * max(pen_med):.1f}"
+    out["sum.U.pen.max"] = f"{100 * max(c['pen_rel']['max'] for c in cells.values()):.1f}"
+    out["sum.U.penshare.min"] = fmt_rate(min(c["share_penetrating"] for c in cells.values()))
+    for rule in ("eta", "xconf"):
+        sub = {k: c for k, c in cells.items() if k[2] == rule}
+        contact = {k: c for k, c in sub.items() if k[0] != "membrane"}
+        lam = [c["lam_err"]["median"] for c in contact.values()]
+        force = [c["force_err"]["median"] for c in contact.values()]
+        out[f"sum.U.{rule}.lam.median.min"], out[f"sum.U.{rule}.lam.median.max"] = f"{min(lam):.2f}", f"{max(lam):.2f}"
+        out[f"sum.U.{rule}.force.median.max"] = f"{100 * max(force):.1f}"
+        out[f"sum.U.{rule}.noforce.max"] = fmt_rate(max(c["share_no_contact_force"] for c in sub.values()))
+    mem = [c for k, c in cells.items() if k[0] == "membrane"]
+    out["sum.U.membrane.lam.median.max"] = f"{max(c['lam_err']['median'] for c in mem):.2f}"
+    out["sum.U.membrane.force.median.max"] = f"{100 * max(c['force_err']['median'] for c in mem):.1f}"
     eff = [v["effectivity_median"] for v in load("bound_layered.json")["models"].values() if v["effectivity_median"]]
     out["sum.T.layered.effectivity"] = f"{min(eff):.1f}" if eff else "--"
     # X: exactly valid all-folds rule against the cross-fitted rule (cells: model, budget, variant, level)
