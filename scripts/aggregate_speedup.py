@@ -44,6 +44,10 @@ def aggregate_cell(cells: list, n_silent: list, rng) -> dict:
     usable = [(c["miss_rate_if_defined"], c["n_silent_if_defined"]) for c in cells if c.get("miss_rate_if_defined") is not None]
     total = sum(w for _, w in usable)
     out["miss_rate_if_defined"] = float(sum(m * w for m, w in usable) / total) if total else None
+    # false-alarm rate: false alarms / good answers, pooled over replicates and draws
+    good = [(c["fpr"], c["n_good"]) for c in cells if c.get("fpr") is not None]
+    total = sum(w for _, w in good)
+    out["fpr"] = float(sum(f * w for f, w in good) / total) if total else None
     return out
 
 

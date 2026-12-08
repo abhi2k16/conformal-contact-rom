@@ -6,7 +6,8 @@ import pytest
 from contactscreen.audit import AuditSettings, build_models
 from contactscreen.fom import FullOrderSolver, energy_norm
 from contactscreen.problems import ElasticBlock, Membrane
-from contactscreen.residuals import (StiffnessFloor, min_eigenvalue, projection_basis, residual, residual_bound)
+from contactscreen.residuals import (StiffnessFloor, is_positive_definite, min_eigenvalue, projection_basis, residual,
+                                     residual_bound, verified_floor)
 from contactscreen.rom import ReducedSolution
 
 
@@ -68,3 +69,15 @@ def test_layered_stiffness_floor_is_below_the_true_smallest_eigenvalue():
     floor = StiffnessFloor(problem)
     for mu in problem.sample(np.random.default_rng(3), 4):
         assert floor(mu) <= min_eigenvalue(problem.stiffness(mu)) * (1 + 1e-10)
+
+
+def test_inertia_check_and_verified_floor():
+    import scipy.sparse as sp
+    rng = np.random.default_rng(0)
+    Q, _ = np.linalg.qr(rng.standard_normal((30, 30)))
+    eig = np.linspace(0.5, 4.0, 30)
+    A = sp.csc_matrix(Q @ np.diag(eig) @ Q.T)
+    assert is_positive_definite(A)
+    assert not is_positive_definite(A - 0.6 * sp.identity(30, format="csc"))
+    estimate, floor = verified_floor(A)
+    assert abs(estimate - 0.5) < 1e-8 and floor < estimate

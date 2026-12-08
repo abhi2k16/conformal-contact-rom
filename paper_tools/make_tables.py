@@ -105,20 +105,20 @@ def layered_speedup_table(R: Cells) -> str:
             first = f"NMF {r} & {R(pre + '.silent_rate')}" if i == 0 else " & "
             if cell is None:
                 c = f"{pre}.exact_error"
-                vals = [f"{R(c + '.speedup_cold')} / {R(c + '.speedup_warm')}", "0", "--", R(c + ".fallback"), "--"]
+                vals = [f"{R(c + '.speedup_cold')} / {R(c + '.speedup_warm')}", "0", "--", "0", R(c + ".fallback"), "--"]
             elif cell.endswith("flag_all"):          # no screen: nothing is accepted, nothing is missed
                 c = f"{pre}.{cell}"
-                vals = [f"{R(c + '.speedup_cold')} / {R(c + '.speedup_warm')}", "0", "--", R(c + ".fallback"), "--"]
+                vals = [f"{R(c + '.speedup_cold')} / {R(c + '.speedup_warm')}", "0", "--", "1", R(c + ".fallback"), "--"]
             else:
                 c = f"{pre}.{cell}"
                 vals = [f"{R(c + '.speedup_cold')} / {R(c + '.speedup_warm')}", R(c + ".miss_rate"),
-                        opt(c + ".miss_rate_if_defined"), R(c + ".fallback"), R(c + ".defined")]
+                        opt(c + ".miss_rate_if_defined"), R(c + ".fpr"), R(c + ".fallback"), R(c + ".defined")]
             rows.append(f"{first} & {label} & {guarantee} & " + " & ".join(vals) + r" \\")
         rows.append(r"\midrule")
     rows[-1] = r"\bottomrule"
-    head = [r"\begin{tabular}{lrllrrrrr}", r"\toprule",
-            r" & & & & speedup & \multicolumn{2}{c}{miss rate} & & \\", r"\cmidrule(lr){6-7}",
-            r"Model & $p$ & Pipeline & Guarantee & cold / warm & all draws & if defined & fallback & defined \\",
+    head = [r"\begin{tabular}{lrllrrrrrr}", r"\toprule",
+            r" & & & & speedup & \multicolumn{2}{c}{miss rate} & false & & \\", r"\cmidrule(lr){6-7}",
+            r"Model & $p$ & Pipeline & Guarantee & cold / warm & all draws & if defined & alarms & fallback & defined \\",
             r"\midrule"]
     return "\n".join(head + rows + [r"\end{tabular}"]) + "\n"
 

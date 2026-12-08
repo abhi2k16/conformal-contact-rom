@@ -132,6 +132,7 @@ def pipeline_row(fl: np.ndarray, test, d: dict, t_cold: np.ndarray, t_warm: np.n
     cost = {"cold": d["t_rom"][evl] + fl * t_cold, "warm": d["t_rom"][evl] + fl * t_warm}
     share = float(fl.mean())
     return {"fallback": share, "missed": int((test.silent & ~fl).sum()), "n_silent": int(test.silent.sum()),
+            "false_alarms": int((test.good & fl).sum()), "n_good": int(test.good.sum()),
             "random_miss_rate_at_same_share": 1.0 - share,
             "speedup_cold": float(t_cold.mean() / cost["cold"].mean()), "speedup_warm": float(t_cold.mean() / cost["warm"].mean())}
 

@@ -1,0 +1,172 @@
+{
+ "problem": "membrane",
+ "n_replicates": 8,
+ "n_splits": 20,
+ "budget": 400,
+ "alpha": 0.1,
+ "eps": 0.05,
+ "penetration_tol": 1e-08,
+ "seeds": {
+  "split": 0,
+  "bootstrap": 1,
+  "enriched": 0,
+  "timing_queries": 10000,
+  "shift": 30000,
+  "features_fit": 20000
+ },
+ "environment": {
+  "python": "3.10.18",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "processor": "Intel64 Family 6 Model 158 Stepping 10, GenuineIntel",
+  "cpu_count": 12,
+  "numpy": "2.2.6",
+  "scipy": "1.15.3",
+  "fea_engine": "1.0.1",
+  "rom_engine": "0.2.0",
+  "blas": {
+   "name": "scipy-openblas",
+   "version": "0.3.29",
+   "configuration": "OpenBLAS 0.3.29  USE64BITINT DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=24"
+  },
+  "threads": {
+   "OMP_NUM_THREADS": null,
+   "OPENBLAS_NUM_THREADS": null,
+   "MKL_NUM_THREADS": null
+  },
+  "sparse_direct_solver": "SuperLU (scipy.sparse.linalg.splu)"
+ },
+ "models": {
+  "nmf|24": {
+   "eta": {
+    "n_accepted": 23623,
+    "share_penetrating": 1.0,
+    "share_silent": 0.15391779198239006,
+    "share_with_contact": 1.0,
+    "pen_rel": {
+     "median": 0.017477609890327192,
+     "q95": 0.030241301035250308,
+     "max": 0.058475264074500564
+    },
+    "lam_err": {
+     "median": 0.04621051624931703,
+     "q95": 0.10572054264167625,
+     "max": 0.3003954463552052
+    },
+    "force_err": {
+     "median": 0.0019120929007669489,
+     "q95": 0.007815674930970134,
+     "max": 0.028549147813382882
+    }
+   },
+   "xconf": {
+    "n_accepted": 26743,
+    "share_penetrating": 1.0,
+    "share_silent": 0.12332199080133119,
+    "share_with_contact": 1.0,
+    "pen_rel": {
+     "median": 0.018354844110871238,
+     "q95": 0.03258580604222243,
+     "max": 0.08607741872149426
+    },
+    "lam_err": {
+     "median": 0.04498486493605485,
+     "q95": 0.08151416666214652,
+     "max": 0.22584607038670867
+    },
+    "force_err": {
+     "median": 0.0018346039551983392,
+     "q95": 0.006088773492585296,
+     "max": 0.026734194611977853
+    }
+   }
+  },
+  "nmf|36": {
+   "eta": {
+    "n_accepted": 42344,
+    "share_penetrating": 1.0,
+    "share_silent": 0.03195257887776309,
+    "share_with_contact": 1.0,
+    "pen_rel": {
+     "median": 0.013123037666177619,
+     "q95": 0.026588684991905354,
+     "max": 0.056754899660306744
+    },
+    "lam_err": {
+     "median": 0.04175623955803279,
+     "q95": 0.1343955746950803,
+     "max": 0.5485013897492678
+    },
+    "force_err": {
+     "median": 0.0010545065023589762,
+     "q95": 0.005495755239166604,
+     "max": 0.02328214612897425
+    }
+   },
+   "xconf": {
+    "n_accepted": 48348,
+    "share_penetrating": 1.0,
+    "share_silent": 0.02641267477455117,
+    "share_with_contact": 1.0,
+    "pen_rel": {
+     "median": 0.013905315434676933,
+     "q95": 0.02929840298600757,
+     "max": 0.0651724102895549
+    },
+    "lam_err": {
+     "median": 0.042589471468771185,
+     "q95": 0.1143336558841534,
+     "max": 0.41716611418480926
+    },
+    "force_err": {
+     "median": 0.0010855525525333763,
+     "q95": 0.0049214282532736445,
+     "max": 0.023298626780499154
+    }
+   }
+  },
+  "nmf|48": {
+   "eta": {
+    "n_accepted": 49549,
+    "share_penetrating": 1.0,
+    "share_silent": 0.00898100869846011,
+    "share_with_contact": 1.0,
+    "pen_rel": {
+     "median": 0.009041970265912436,
+     "q95": 0.020999484612668887,
+     "max": 0.06116279547268105
+    },
+    "lam_err": {
+     "median": 0.041028423951374786,
+     "q95": 0.14743252697081,
+     "max": 0.7216045764548327
+    },
+    "force_err": {
+     "median": 0.0006507000176211896,
+     "q95": 0.004004678657902179,
+     "max": 0.03594421675849311
+    }
+   },
+   "xconf": {
+    "n_accepted": 54891,
+    "share_penetrating": 1.0,
+    "share_silent": 0.007013900275090634,
+    "share_with_contact": 1.0,
+    "pen_rel": {
+     "median": 0.009509663917414089,
+     "q95": 0.02400097461673427,
+     "max": 0.0852393141064396
+    },
+    "lam_err": {
+     "median": 0.04199925324677158,
+     "q95": 0.13018150985347024,
+     "max": 0.5004700758707527
+    },
+    "force_err": {
+     "median": 0.0006752446000102356,
+     "q95": 0.003813325920328869,
+     "max": 0.03248360862681838
+    }
+   }
+  }
+ }
+}

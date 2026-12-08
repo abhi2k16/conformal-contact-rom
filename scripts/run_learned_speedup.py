@@ -153,10 +153,12 @@ def aggregate(rows: list) -> dict:
     silent, missed = arr("n_silent").sum(), arr("missed").sum()
     usable = np.array([r["tau_defined"] for r in rows], bool)          # draws with a finite threshold
     silent_def, missed_def = arr("n_silent")[usable].sum(), arr("missed")[usable].sum()
+    good, alarms = arr("n_good").sum(), arr("false_alarms").sum()
     return {"draws": len(rows), "defined": float(usable.mean()),
             "miss_rate": float(missed / silent) if silent else None,
             "miss_rate_if_defined": float(missed_def / silent_def) if silent_def else None,
             "n_silent_if_defined": float(silent_def), "fallback": float(arr("fallback").mean()),
+            "fpr": float(alarms / good) if good else None, "n_good": float(good),
             "speedup_cold": float(arr("speedup_cold").mean()), "speedup_cold_sd": float(arr("speedup_cold").std()),
             "speedup_warm": float(arr("speedup_warm").mean()), "speedup_warm_sd": float(arr("speedup_warm").std())}
 

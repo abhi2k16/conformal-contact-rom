@@ -9,6 +9,9 @@ The repaired pair is feasible, so ``||u - u^||_K <= ||r^||_2 / sqrt(lambda_min(K
 ``r^ = K u^ - f - B^T lam^``. The deterministic screen accepts the repaired answer ``u^`` if its relative bound is at most
 ``EPS``; it needs no calibration. For every in-range pool query the full-order solution is recomputed, so the true error
 of the repaired answer, ``e^ = ||u - u^||_K / ||u||_K``, can be compared with the bound (a violation must never occur).
+``lambda_min(K)`` is the verified floor of ``contactscreen.residuals.StiffnessFloor``. Also recorded per query: the bound
+for the unrepaired displacement by the triangle inequality (``relbound_orig``), and what an accepted raw answer can still
+get wrong (``pen_rel``, ``lam_err``, ``force_err``; summarised over accepted queries by ``scripts/run_accepted.py``).
 Per replicate the reduced models are rebuilt exactly as in the audit (same seed; ``eta`` is checked against the audit).
     python scripts/run_repaired_bound.py --problem block
 Writes ``results/repaired/<problem>_seed<k>.npz`` (per query; existing files are reused unless ``--overwrite``) and the
@@ -35,14 +38,16 @@ from contactscreen.audit import build_models, load_audit                        
 from contactscreen.config import PROBLEMS, RESULTS, SEEDS, audit_path, make_problem, make_settings   # noqa: E402
 from contactscreen.conformal import EPS                                           # noqa: E402
 from contactscreen.fom import FullOrderSolver, energy_error                       # noqa: E402
-from contactscreen.residuals import StiffnessFloor, residual_bound                # noqa: E402
+from contactscreen.residuals import FLOOR_MARGIN, StiffnessFloor, residual_bound                # noqa: E402
 from contactscreen.rom import ReducedSolution, admissibility_indicator           # noqa: E402
 
 log = logging.getLogger("run_repaired_bound")
 
 REPAIRED_DIR = RESULTS / "repaired"
 ETA_CHECK_TOL = 1e-8
-FIELDS = ("err_raw", "err_repaired", "relbound", "absbound", "converged", "contact_free", "repair_share")
+FIELDS = ("err_raw", "err_repaired", "relbound", "absbound", "converged", "contact_free", "repair_share",
+          "relbound_orig", "pen_rel", "lam_err", "force_err", "u_norm")
+TINY = 1e-300
 
 
 def parse_seeds(text: str) -> list:
@@ -69,6 +74,25 @@ def repair(sol: ReducedSolution, dofs: np.ndarray, c: np.ndarray) -> tuple:
     return ReducedSolution(u, np.maximum(sol.lam, 0.0), sol.converged, sol.seconds), float(raised.mean())
 
 
+def bound_on_original(K, u_raw: np.ndarray, u_fixed: np.ndarray, abs_bound: float) -> float:
+    """Relative bound for the unrepaired displacement by the triangle inequality,
+    ``||u - u~||_K <= bound(u^) + ||u^ - u~||_K``, relative to ``||u||_K >= ||u~||_K - that``."""
+    d = u_fixed - u_raw
+    total = abs_bound + float(np.sqrt(max(d @ (K @ d), 0.0)))
+    norm = float(np.sqrt(max(u_raw @ (K @ u_raw), 0.0)))
+    return total / (norm - total) if norm > total else np.inf
+
+
+def output_errors(red: ReducedSolution, fom, dofs: np.ndarray, c: np.ndarray) -> dict:
+    """What an accepted raw answer can still get wrong: largest penetration relative to the largest obstacle offset
+    (as in the manuscript's Fig. 1), relative multiplier error and relative error of the total contact force (NaN
+    without contact)."""
+    lam_ref, total_ref = np.linalg.norm(fom.lam), float(fom.lam.sum())
+    return {"pen_rel": float(max((c - red.u[dofs]).max(), 0.0) / max(np.abs(c).max(), TINY)),
+            "lam_err": float(np.linalg.norm(red.lam - fom.lam) / lam_ref) if lam_ref > 0 else np.nan,
+            "force_err": abs(float(red.lam.sum()) - total_ref) / abs(total_ref) if total_ref != 0 else np.nan}
+
+
 def replicate_arrays(problem, name: str, seed: int) -> dict:
     """Per-query arrays of one replicate for every NMF model (keys ``<r_lambda>|<field>``)."""
     audit_file = audit_path(name, seed)
@@ -86,6 +110,7 @@ def replicate_arrays(problem, name: str, seed: int) -> dict:
         if not fom.converged:
             raise RuntimeError(f"full-order solve did not converge at query {i}")
         c = problem.offset(mu)
+        u_norm = float(np.sqrt(fom.u @ (fom.K @ fom.u)))
         for r, model in models.items():
             red = model.solve(mu, fom.K)
             eta[r][i] = admissibility_indicator(problem, mu, red)[0]
@@ -95,7 +120,9 @@ def replicate_arrays(problem, name: str, seed: int) -> dict:
                 raise RuntimeError(f"repaired pair infeasible at query {i}, model nmf {r}")
             row = {"err_raw": energy_error(fom.K, fom.u, red.u), "err_repaired": energy_error(fom.K, fom.u, fixed.u),
                    "relbound": b.rel_bound, "absbound": b.abs_bound, "converged": float(red.converged),
-                   "contact_free": float(len(fom.active) == 0), "repair_share": share}
+                   "contact_free": float(len(fom.active) == 0), "repair_share": share,
+                   "relbound_orig": bound_on_original(fom.K, red.u, fixed.u, b.abs_bound), "u_norm": u_norm,
+                   **output_errors(red, fom, dofs, c)}
             for f in FIELDS:
                 out[f"{r}|{f}"][i] = row[f]
         if (i + 1) % 100 == 0:
@@ -118,7 +145,12 @@ def model_summary(per_replicate: list, r: int) -> dict:
     med = lambda v: float(np.median(v)) if len(v) else None
     per_rep_accept = [float(np.mean((np.isfinite(d[f"{r}|relbound"]) & (d[f"{r}|relbound"] <= EPS))[d[f"{r}|converged"] > 0.5]))
                       for d in per_replicate]
+    rel_orig = g("relbound_orig")[conv]
     return {"n_queries": int(conv.sum()),
+            "accepted_orig": float(np.mean(np.isfinite(rel_orig) & (rel_orig <= EPS))),
+            "violations_orig": int((err_raw > rel_orig * (1 + 1e-9)).sum()),
+            "relbound_orig_median": med(rel_orig[np.isfinite(rel_orig)]),
+            "u_norm_min": float(g("u_norm").min()),
             "accepted": float(accepted.mean()), "accepted_max_replicate": float(max(per_rep_accept)),
             "accepted_with_contact": float((accepted & (g("contact_free")[conv] < 0.5)).mean()),
             "violations": int((err_rep > rel * (1 + 1e-9)).sum()),
@@ -154,7 +186,10 @@ def main() -> None:
         with np.load(path) as data:
             per_replicate.append({k: data[k] for k in data.files})
     models = sorted({int(k.split("|")[0]) for k in per_replicate[0]})
+    floor = StiffnessFloor(problem)
     out = {"problem": args.problem, "n_replicates": len(seeds), "eps": EPS, "seeds": SEEDS,
+           "lambda_min": {"estimate": floor.estimate, "floor": floor.base, "margin": FLOOR_MARGIN,
+                          "method": "shift-invert Lanczos estimate; floor verified by the inertia of K - floor I"},
            "environment": environment_info(), "models": {f"nmf|{r}": model_summary(per_replicate, r) for r in models}}
     path = RESULTS / f"repaired_{args.problem}.json"
     path.write_text(json.dumps(out, indent=1), encoding="utf-8")
