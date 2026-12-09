@@ -7,7 +7,13 @@ references and citations, overfull boxes above 10 pt, pending markers, the page 
 Usage, from the project folder:
     .venv\\Scripts\\python paper_tools\\build.py
 Output: ``paper/build/main.pdf`` and the log.
+
+A variant of the manuscript in another folder (e.g. the shortened ``paper_short/``, which holds only ``main.tex`` and
+``sections/``) is built with ``--paper paper_short``; numbers, macros, tables, figures and references are then found in
+``paper/`` through ``TEXINPUTS`` and ``BIBINPUTS``, so both versions use the same generated results.
 """
+
+import argparse
 
 import logging
 import os
@@ -18,7 +24,8 @@ import sys
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent                # the generator scripts
-PAPER = TOOLS.parent / "paper"                          # manuscript sources and outputs
+MAIN_PAPER = TOOLS.parent / "paper"                     # generated numbers, tables, figures and refs.bib live here
+PAPER = MAIN_PAPER                                      # manuscript sources being built (``--paper``)
 BUILD = PAPER / "build"
 MAX_OVERFULL_PT = 10.0
 
@@ -27,7 +34,8 @@ log = logging.getLogger("build")
 
 def run(cmd: list, cwd: Path) -> subprocess.CompletedProcess:
     log.info("running %s", " ".join(cmd))
-    env = dict(os.environ, BIBINPUTS=str(PAPER) + os.pathsep)          # bibtex runs in build/, refs.bib is in paper/
+    search = os.pathsep.join([str(PAPER), str(MAIN_PAPER)]) + os.pathsep   # trailing separator keeps the defaults
+    env = dict(os.environ, BIBINPUTS=search, TEXINPUTS=search)        # bibtex runs in build/, refs.bib is in paper/
     return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
 
 
@@ -67,14 +75,20 @@ def report(text: str) -> int:
 
 
 def main() -> None:
+    global PAPER, BUILD
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--paper", default="paper", help="manuscript folder, relative to the project (default paper)")
+    args = parser.parse_args()
+    PAPER = (TOOLS.parent / args.paper).resolve()
+    BUILD = PAPER / "build"
     python = sys.executable
     for script in ("make_numbers.py", "make_tables.py", "make_figures.py"):
-        if run([python, str(TOOLS / script)], PAPER.parent).returncode != 0:
+        if run([python, str(TOOLS / script)], TOOLS.parent).returncode != 0:
             log.error("%s failed", script)
             sys.exit(1)
     status = report(latex_chain())
-    checked = run([python, str(TOOLS / "check_numbers.py")], PAPER.parent)
+    checked = run([python, str(TOOLS / "check_numbers.py"), "--sections", str(PAPER / "sections")], TOOLS.parent)
     print(checked.stdout.strip())
     sys.exit(status or checked.returncode)
 

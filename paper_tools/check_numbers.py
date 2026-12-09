@@ -49,9 +49,10 @@ def typed_numbers(text: str) -> list:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--strict", action="store_true", help="exit with 1 if any typed number is found")
+    parser.add_argument("--sections", type=Path, default=SECTIONS, help="folder of section files (default paper/sections)")
     args = parser.parse_args()
     total = 0
-    for path in sorted(SECTIONS.glob("*.tex")):
+    for path in sorted(args.sections.glob("*.tex")):
         for lineno, num, context in typed_numbers(path.read_text(encoding="utf-8")):
             print(f"typed number {num!r} in {path.name}:{lineno}: {context}")
             total += 1
